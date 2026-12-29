@@ -103,6 +103,8 @@
   var face = document.querySelector('.face');
   if (face && !calm) {
     var banner = face.closest('section').parentElement;
+    // phones and touch screens have no pointer to follow, so they load only the front-facing head
+    var still3 = window.matchMedia('(hover: none)').matches;
     var sheet = new Image();
     sheet.onload = function () {
       var W = 228, H = 279, HAIR = 78;
@@ -135,6 +137,11 @@
         var tilt = Math.round(Math.max(0, nowY) * 4);
         var row = t < shutUntil ? 5 + tilt : (talking && t < talkUntil && tilt === 0 ? 10 : tilt);
         var sx = col * W, sy = row * H;
+        var shutX = sx, shutY = (5 + tilt) * H;
+        if (still3) {
+          sx = (row === 10 ? 2 : row >= 5 ? 1 : 0) * W; sy = 0;
+          shutX = W; shutY = 0;
+        }
         pen.clearRect(0, 0, W, H);
         pen.drawImage(sheet, sx, sy + HAIR, W, H - HAIR, 0, HAIR, W, H - HAIR);
         // a light breeze: the higher the strand, the further it moves
@@ -143,7 +150,7 @@
           pen.drawImage(sheet, sx, sy + y, W, 3, wind * Math.pow(1 - y / HAIR, 1.4), y, W, 3);
         }
         if (t < winkUntil) {        // one eye only, taken from the closed-eyes pose
-          pen.drawImage(sheet, sx + 116, (5 + tilt) * H + 118, 54, 40, 116, 118, 54, 40);
+          pen.drawImage(sheet, shutX + 116, shutY + 118, 54, 40, 116, 118, 54, 40);
         }
         var px = face.offsetWidth / 494;
         face.style.transform = 'translate(' + (nowX * 3 * px) + 'px,' + (nowY * 3 * px) + 'px) rotate(' + (nowX * 1.2) + 'deg)';
@@ -175,6 +182,7 @@
 
       var rest;
       banner.addEventListener('pointermove', function (e) {
+        if (still3) return;
         clearTimeout(rest);
         rest = setTimeout(function () { goalX = goalY = 0; }, 3000);
         var r = face.parentElement.getBoundingClientRect();
@@ -183,7 +191,7 @@
       });
       banner.addEventListener('pointerleave', function () { goalX = goalY = 0; });
     };
-    sheet.src = 'assets/character/heads.webp';
+    sheet.src = 'assets/character/' + (still3 ? 'heads-still.webp' : 'heads.webp');
   }
 
   // How I work: the three cards start as a pile and deal out one by one
