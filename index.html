@@ -114,6 +114,12 @@
       view.style.opacity = 1;
       view.style.mixBlendMode = 'normal';
       still.parentElement.appendChild(view);
+      // swap to the body whose neck is whole, and stop cutting the head out of it
+      var body = face.parentElement.querySelector('img[alt^="Cart"]');
+      var cut = 'polygon(0% 0%, 100% 0%, 100% 100%, 0% 100%, 0% 29.02%, 9.11% 28.63%, 19.64% 26.86%, 21.05% 25.69%, 23.89% 23.53%, 23.89% 13.73%, 0% 13.73%)';
+      var whole = new Image();
+      whole.onload = function () { body.src = whole.src; body.style.clipPath = cut; };
+      whole.src = 'assets/character/body.webp';
       [].forEach.call(face.querySelectorAll('img[data-face], .hair'), function (i) { i.style.display = 'none'; });
       var pen = view.getContext('2d');
 
