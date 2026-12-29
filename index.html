@@ -99,81 +99,85 @@
     });
   }
 
-  // Banner face: looks where the pointer is, blinks, talks and winks
+  // Banner face: a sheet of head poses (25 turns x 5 tilts) drawn on a canvas that follows the pointer
   var face = document.querySelector('.face');
   if (face && !calm) {
     var banner = face.closest('section').parentElement;
-    var frames = {};
-    var hair = face.querySelector('.hair');
-    [].forEach.call(face.querySelectorAll('img[data-face]'), function (i) {
-      i.classList.remove('blinks', 'unblink');
-      i.style.transition = 'opacity .06s linear';
-      frames[i.dataset.face] = i;
-    });
-    hair.style.transition = 'opacity .06s linear';
-    var gaze = 'smile', flash = null, shown = 'smile';
-    var show = function () {
-      var next = flash || gaze;
-      if (next === shown) return;
-      frames[next].style.opacity = 1;
-      frames[shown].style.opacity = 0;
-      shown = next;
-      // the breeze belongs to the front-facing faces only
-      hair.style.opacity = /rest|smile|blink|talk|wink/.test(next) ? 1 : 0;
-    };
-    var flashTimer;
-    var act = function (name, ms) {
-      clearTimeout(flashTimer);
-      flash = name; show();
-      flashTimer = setTimeout(function () { flash = null; show(); }, ms);
-    };
-    (function blink() {
-      setTimeout(function () {
-        if (!flash && gaze === 'smile') act('blink', 190);
-        blink();
-      }, 2500 + Math.random() * 2500);
-    })();
-    // mouth moves while the speech bubble is typing
-    var said = bubble && bubble.querySelector('span');
-    if (said) {
-      var last = 0, open = false;
-      new MutationObserver(function () {
-        var now = Date.now();
-        if (now - last < 170 || gaze !== 'smile') return;
-        last = now; open = !open;
-        act(open ? 'talk' : 'rest', 320);
-      }).observe(said, { childList: true, characterData: true, subtree: true });
-    }
-    face.parentElement.addEventListener('click', function () { act('wink', 600); });
+    var sheet = new Image();
+    sheet.onload = function () {
+      var W = 228, H = 279, HAIR = 78;
+      var still = face.querySelector('img[data-face="smile"]');
+      var view = document.createElement('canvas');
+      view.width = W; view.height = H;
+      view.setAttribute('aria-hidden', 'true');
+      view.className = still.className.replace(/(fr-\w+|fr\b|blinks|unblink)/g, '');
+      view.style.opacity = 1;
+      view.style.mixBlendMode = 'normal';
+      still.parentElement.appendChild(view);
+      [].forEach.call(face.querySelectorAll('img[data-face], .hair'), function (i) { i.style.display = 'none'; });
+      var pen = view.getContext('2d');
 
-    var goalX = 0, goalY = 0, nowX = 0, nowY = 0, running = false;
-    var clamp = function (v) { return Math.max(-1, Math.min(1, v)); };
-    function draw() {
-      nowX += (goalX - nowX) * 0.09;
-      nowY += (goalY - nowY) * 0.09;
-      var px = face.offsetWidth / 494;
-      face.style.transform = 'translate(' + (nowX * 3 * px) + 'px,' + (nowY * 3 * px) + 'px) rotate(' + (nowX * 1.5) + 'deg)';
-      running = Math.abs(goalX - nowX) + Math.abs(goalY - nowY) > 0.002;
-      if (running) requestAnimationFrame(draw);
-    }
-    function aim(x, y) {
-      goalX = x; goalY = y;
-      // a face has to be left by a wider margin than it was entered, so it never flickers
-      var stay = function (name) { return gaze === name ? 0.12 : 0; };
-      gaze = x < -0.35 + stay('left') ? 'left' : x > 0.35 - stay('right') ? 'right'
-           : y < -0.5 + stay('up') ? 'up' : y > 0.6 - stay('down') ? 'down' : 'smile';
-      show();
-      if (!running) { running = true; requestAnimationFrame(draw); }
-    }
-    var rest;
-    banner.addEventListener('pointermove', function (e) {
-      clearTimeout(rest);
-      rest = setTimeout(function () { aim(0, 0); }, 3000);
-      var r = face.parentElement.getBoundingClientRect();
-      aim(clamp((e.clientX - r.left - r.width * 0.6) / (r.width * 0.9)),
-          clamp((e.clientY - r.top - r.height * 0.11) / (r.height * 0.4)));
-    });
-    banner.addEventListener('pointerleave', function () { aim(0, 0); });
+      var goalX = 0, goalY = 0, nowX = 0, nowY = 0, then = 0, seen = true;
+      var shutUntil = 0, winkUntil = 0, talkUntil = 0, talking = false;
+      var clamp = function (v) { return Math.max(-1, Math.min(1, v)); };
+      function draw(t) {
+        var ease = 1 - Math.exp(-Math.min(t - then, 100) / 160);
+        then = t;
+        nowX += (goalX - nowX) * ease;
+        nowY += (goalY - nowY) * ease;
+        var col = Math.round(10 + nowX * (nowX < 0 ? 10 : 14));
+        var tilt = Math.round(Math.max(0, nowY) * 4);
+        var row = t < shutUntil ? 5 + tilt : (talking && t < talkUntil && tilt === 0 ? 10 : tilt);
+        var sx = col * W, sy = row * H;
+        pen.clearRect(0, 0, W, H);
+        pen.drawImage(sheet, sx, sy + HAIR, W, H - HAIR, 0, HAIR, W, H - HAIR);
+        // a light breeze: the higher the strand, the further it moves
+        var wind = Math.sin(t / 620) * 1.3 + Math.sin(t / 270) * 0.5;
+        for (var y = 0; y < HAIR; y += 3) {
+          pen.drawImage(sheet, sx, sy + y, W, 3, wind * Math.pow(1 - y / HAIR, 1.4), y, W, 3);
+        }
+        if (t < winkUntil) {        // one eye only, taken from the closed-eyes pose
+          pen.drawImage(sheet, sx + 116, (5 + tilt) * H + 118, 54, 40, 116, 118, 54, 40);
+        }
+        var px = face.offsetWidth / 494;
+        face.style.transform = 'translate(' + (nowX * 3 * px) + 'px,' + (nowY * 3 * px) + 'px) rotate(' + (nowX * 1.2) + 'deg)';
+        if (seen) requestAnimationFrame(draw);
+      }
+      requestAnimationFrame(draw);
+      if ('IntersectionObserver' in window) {
+        new IntersectionObserver(function (list) {
+          var on = list[list.length - 1].isIntersecting;
+          if (on && !seen) requestAnimationFrame(draw);
+          seen = on;
+        }).observe(view);
+      }
+
+      (function blink() {
+        setTimeout(function () { shutUntil = performance.now() + 140; blink(); }, 2500 + Math.random() * 2500);
+      })();
+      // mouth moves while the speech bubble is typing
+      var said = bubble && bubble.querySelector('span');
+      if (said) {
+        var last = 0;
+        new MutationObserver(function () {
+          var now = performance.now();
+          talkUntil = now + 260;
+          if (now - last > 170) { last = now; talking = !talking; }
+        }).observe(said, { childList: true, characterData: true, subtree: true });
+      }
+      face.parentElement.addEventListener('click', function () { winkUntil = performance.now() + 450; });
+
+      var rest;
+      banner.addEventListener('pointermove', function (e) {
+        clearTimeout(rest);
+        rest = setTimeout(function () { goalX = goalY = 0; }, 3000);
+        var r = face.parentElement.getBoundingClientRect();
+        goalX = clamp((e.clientX - r.left - r.width * 0.6) / (r.width * 0.9));
+        goalY = clamp((e.clientY - r.top - r.height * 0.11) / (r.height * 0.4));
+      });
+      banner.addEventListener('pointerleave', function () { goalX = goalY = 0; });
+    };
+    sheet.src = 'assets/character/heads.webp';
   }
 
   // How I work: the three cards start as a pile and deal out one by one
